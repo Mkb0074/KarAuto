@@ -1,0 +1,162 @@
+package com.karauto.player
+
+import android.app.Activity
+import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.widget.*
+import android.graphics.Color
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.View
+import android.content.res.Configuration
+
+class MainActivity : Activity() {
+    private val bg = Color.rgb(16, 24, 39)
+    private val panel = Color.rgb(31, 43, 62)
+    private val blue = Color.rgb(72, 167, 255)
+    private val prefs by lazy { getSharedPreferences("karauto", MODE_PRIVATE) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        showHome()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun showHome() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(18))
+            setBackgroundColor(bg)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logo = TextView(this).apply {
+            text = "🚘  KARAUTO"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val theme = TextView(this).apply {
+            text = if (prefs.getBoolean("light", false)) "☀" else "☾"
+            textSize = 25f
+            setTextColor(blue)
+            gravity = Gravity.END
+            setOnClickListener {
+                prefs.edit().putBoolean("light", !prefs.getBoolean("light", false)).apply()
+                showHome()
+            }
+        }
+        header.addView(logo, LinearLayout.LayoutParams(0, dp(52), 1f))
+        header.addView(theme, LinearLayout.LayoutParams(dp(48), dp(52)))
+        root.addView(header)
+
+        val subtitle = TextView(this).apply {
+            text = "Eğlence ve medya merkezi"
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 0, 0, dp(18))
+        }
+        root.addView(subtitle)
+
+        val grid = GridLayout(this).apply { columnCount = 2 }
+        val actions = listOf(
+            "▶  YouTube" to { openUrl("https://www.youtube.com") },
+            "▣  Canlı TV / IPTV" to { showIptvDialog() },
+            "♫  İnternet Radyosu" to { showRadioDialog() },
+            "♥  Favoriler" to { showFavorites() },
+            "⌖  Google Maps" to { openMaps() },
+            "↻  Son oynatılan" to { resumeLast() }
+        )
+        actions.forEach { (label, action) ->
+            val button = TextView(this).apply {
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setBackgroundColor(panel)
+                setPadding(dp(8), dp(22), dp(8), dp(22))
+                setOnClickListener { action() }
+            }
+            val lp = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(105)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(5), dp(5), dp(5), dp(5))
+            }
+            grid.addView(button, lp)
+        }
+        root.addView(grid)
+
+        val note = TextView(this).apply {
+            text = "Not: Video oynatma telefonda açılır. Android Auto ekranında video gösterimi standart Android Auto kurallarıyla desteklenmez."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(4), dp(18), dp(4), 0)
+        }
+        root.addView(note)
+        setContentView(root)
+    }
+
+    private fun openUrl(url: String) {
+        prefs.edit().putString("last", url).apply()
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun openMaps() {
+        val uri = Uri.parse("geo:0,0?q=")
+        startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps").let {
+            if (it.resolveActivity(packageManager) == null) Intent(Intent.ACTION_VIEW, uri) else it
+        })
+    }
+
+    private fun showIptvDialog() {
+        val input = EditText(this).apply {
+            hint = "M3U bağlantısını yapıştır"
+            setText(prefs.getString("m3u", ""))
+        }
+        AlertDialogBuilder(this, "IPTV / M3U", input) {
+            val url = input.text.toString().trim()
+            if (url.isNotEmpty()) {
+                prefs.edit().putString("m3u", url).putString("last", url).apply()
+                openUrl(url)
+            }
+        }
+    }
+
+    private fun showRadioDialog() {
+        val input = EditText(this).apply {
+            hint = "Radyo yayın adresi (https://...)"
+        }
+        AlertDialogBuilder(this, "İnternet Radyosu", input) {
+            val url = input.text.toString().trim()
+            if (url.startsWith("http")) {
+                prefs.edit().putString("last", url).apply()
+                openUrl(url)
+            } else Toast.makeText(this, "Geçerli bir yayın adresi gir.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showFavorites() {
+        val saved = prefs.getString("favorite", null)
+        if (saved.isNullOrBlank()) {
+            Toast.makeText(this, "Henüz favori eklenmedi.", Toast.LENGTH_SHORT).show()
+        } else openUrl(saved)
+    }
+
+    private fun resumeLast() {
+        val last = prefs.getString("last", null)
+        if (last.isNullOrBlank()) Toast.makeText(this, "Henüz oynatma geçmişi yok.", Toast.LENGTH_SHORT).show()
+        else openUrl(last)
+    }
+
+    private fun AlertDialogBuilder(activity: Activity, title: String, view: View, onOk: () -> Unit) {
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(title).setView(view)
+            .setPositiveButton("Aç") { _, _ -> onOk() }
+            .setNegativeButton("İptal", null).show()
+    }
+}
