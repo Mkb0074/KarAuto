@@ -1,6 +1,13 @@
 package com.karauto.player
 
 import android.app.Activity
+import android.content.ComponentName
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Executor
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
@@ -11,6 +18,8 @@ import android.view.View
 import android.content.res.Configuration
 
 class MainActivity : Activity() {
+    private var controller: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private val bg = Color.rgb(16, 24, 39)
     private val panel = Color.rgb(31, 43, 62)
     private val blue = Color.rgb(72, 167, 255)
@@ -19,6 +28,23 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
+        val token = SessionToken(this, ComponentName(this, RadioPlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            if (!future.isCancelled) controller = future.get().also {
+                it.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        Toast.makeText(this@MainActivity, "Yayın açılamadı.", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+        }, Executor { runOnUiThread(it) })
+    }
+
+    override fun onDestroy() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        super.onDestroy()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -130,28 +156,50 @@ class MainActivity : Activity() {
     }
 
     private fun showRadioDialog() {
-        val input = EditText(this).apply {
-            hint = "Radyo yayın adresi (https://...)"
+        val stations = Stations.all(this).toList()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("İnternet Radyosu")
+            .setItems(stations.map { it.second }.toTypedArray()) { _, i -> play(stations[i].first) }
+            .setPositiveButton("İstasyon ekle") { _, _ -> showAddStation() }
+            .setNeutralButton("Durdur") { _, _ -> controller?.stop() }
+            .setNegativeButton("Kapat", null).show()
+    }
+
+    private fun showAddStation() {
+        val name = EditText(this).apply { hint = "İstasyon adı" }
+        val url = EditText(this).apply { hint = "Yayın adresi (https://...)" }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(name)
+            addView(url)
         }
-        AlertDialogBuilder(this, "İnternet Radyosu", input) {
-            val url = input.text.toString().trim()
-            if (url.startsWith("http")) {
-                prefs.edit().putString("last", url).apply()
-                openUrl(url)
+        AlertDialogBuilder(this, "İstasyon ekle", box) {
+            val address = url.text.toString().trim()
+            if (address.startsWith("http")) {
+                Stations.add(this, name.text.toString().trim().ifEmpty { address }, address)
+                play(address)
             } else Toast.makeText(this, "Geçerli bir yayın adresi gir.", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun showFavorites() {
-        val saved = prefs.getString("favorite", null)
-        if (saved.isNullOrBlank()) {
-            Toast.makeText(this, "Henüz favori eklenmedi.", Toast.LENGTH_SHORT).show()
-        } else openUrl(saved)
+    private fun play(url: String) {
+        val player = controller
+        if (player == null) {
+            Toast.makeText(this, "Oynatıcı hazırlanıyor, tekrar dene.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.edit().putString("last", url).apply()
+        player.setMediaItem(Stations.item(url, Stations.all(this)[url] ?: url))
+        player.prepare()
+        player.play()
     }
+
+    private fun showFavorites() = showRadioDialog()
 
     private fun resumeLast() {
         val last = prefs.getString("last", null)
         if (last.isNullOrBlank()) Toast.makeText(this, "Henüz oynatma geçmişi yok.", Toast.LENGTH_SHORT).show()
+        else if (Stations.all(this).containsKey(last)) play(last)
         else openUrl(last)
     }
 

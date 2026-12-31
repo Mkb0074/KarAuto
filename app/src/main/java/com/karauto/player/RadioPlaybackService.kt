@@ -1,5 +1,6 @@
 package com.karauto.player
 
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
@@ -17,7 +18,10 @@ class RadioPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        val player = ExoPlayer.Builder(this).build()
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
 
         mediaLibrarySession = MediaLibrarySession.Builder(
             this,
@@ -57,8 +61,25 @@ class RadioPlaybackService : MediaLibraryService() {
                 ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
 
                     return Futures.immediateFuture(
-                        LibraryResult.ofItemList(ImmutableList.of(), params)
+                        LibraryResult.ofItemList(
+                            if (parentId == "karauto_root") ImmutableList.copyOf(
+                                Stations.all(this@RadioPlaybackService).map { Stations.item(it.key, it.value) }
+                            ) else ImmutableList.of(),
+                            params
+                        )
                     )
+                }
+
+                // Kumanda ve Android Auto yalnızca kimlik gönderir; adresi burada ekliyoruz.
+                override fun onAddMediaItems(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    mediaItems: List<MediaItem>
+                ): ListenableFuture<List<MediaItem>> {
+                    val stations = Stations.all(this@RadioPlaybackService)
+                    return Futures.immediateFuture(mediaItems.mapNotNull { item ->
+                        stations[item.mediaId]?.let { Stations.item(item.mediaId, it) }
+                    })
                 }
             }
         ).build()
