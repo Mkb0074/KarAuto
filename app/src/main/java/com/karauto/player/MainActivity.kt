@@ -1,6 +1,8 @@
 package com.karauto.player
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import java.net.URL
 import android.content.ComponentName
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -150,19 +152,86 @@ class MainActivity : Activity() {
             val url = input.text.toString().trim()
             if (url.isNotEmpty()) {
                 prefs.edit().putString("m3u", url).putString("last", url).apply()
-                openUrl(url)
+                loadChannels(url)
             }
+        }
+    }
+
+    private fun loadChannels(url: String) {
+        Toast.makeText(this, "Kanal listesi yükleniyor...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                val connection = URL(url).openConnection()
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.getInputStream().bufferedReader().use { parseM3u(it.lineSequence()) }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val channels = result.getOrNull()
+                if (channels.isNullOrEmpty()) {
+                    Toast.makeText(this, "Kanal listesi okunamadı.", Toast.LENGTH_LONG).show()
+                } else showChannels(channels)
+            }
+        }.start()
+    }
+
+    // Her kanal: ad -> adres. En fazla 2000 kanal okunur.
+    private fun parseM3u(lines: Sequence<String>): List<Pair<String, String>> {
+        var name: String? = null
+        return lines.map { it.trim() }.mapNotNull { line ->
+            if (line.startsWith("#EXTINF")) {
+                name = line.substring(line.lastIndexOf('"') + 1).substringAfter(',').trim()
+                null
+            } else if (line.startsWith("http")) {
+                val channel = name?.let { it to line }
+                name = null
+                channel
+            } else null
+        }.take(2000).toList()
+    }
+
+    private fun showChannels(channels: List<Pair<String, String>>) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Kanallar")
+            .setItems(channels.map { it.first }.toTypedArray()) { _, i -> openChannel(channels[i].second) }
+            .setNegativeButton("Kapat", null).show()
+    }
+
+    private fun openChannel(url: String) {
+        controller?.stop()
+        prefs.edit().putString("last", url).apply()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*"))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Video oynatıcı bulunamadı.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showRadioDialog() {
         val stations = Stations.all(this).toList()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("İnternet Radyosu")
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("İnternet Radyosu (silmek için basılı tut)")
             .setItems(stations.map { it.second }.toTypedArray()) { _, i -> play(stations[i].first) }
             .setPositiveButton("İstasyon ekle") { _, _ -> showAddStation() }
             .setNeutralButton("Durdur") { _, _ -> controller?.stop() }
-            .setNegativeButton("Kapat", null).show()
+            .setNegativeButton("Kapat", null).create()
+        dialog.show()
+        dialog.listView.setOnItemLongClickListener { _, _, i, _ ->
+            dialog.dismiss()
+            confirmDelete(stations[i].first, stations[i].second)
+            true
+        }
+    }
+
+    private fun confirmDelete(url: String, name: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("$name silinsin mi?")
+            .setPositiveButton("Sil") { _, _ ->
+                Stations.remove(this, url)
+                showRadioDialog()
+            }
+            .setNegativeButton("İptal", null).show()
     }
 
     private fun showAddStation() {

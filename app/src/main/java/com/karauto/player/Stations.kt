@@ -24,6 +24,12 @@ object Stations {
         prefs(c).edit().putStringSet("stations", saved).apply()
     }
 
+    fun remove(c: Context, url: String) {
+        val saved = prefs(c).getStringSet("stations", emptySet())!!
+            .filterNot { it.substringAfter('\n') == url }.toSet()
+        prefs(c).edit().putStringSet("stations", saved).apply()
+    }
+
     fun item(url: String, name: String) = MediaItem.Builder()
         .setMediaId(url)
         .setUri(Uri.parse(url))
