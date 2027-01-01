@@ -54,7 +54,9 @@ class MainActivity : Activity() {
             }
         }, Executor { runOnUiThread(it) })
     }
-        private fun startWeatherLocation() {
+        
+
+private fun startWeatherLocation() {
     locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
 
     val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -67,42 +69,67 @@ class MainActivity : Activity() {
             arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
-            ),
-            1001
+            ), 1001
         )
         return
     }
 
     try {
-        val provider = when {
-            fine && locationManager!!.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
-                LocationManager.GPS_PROVIDER
+        val manager = locationManager!!
+        val providers = manager.getProviders(true).filter {
+            it == LocationManager.GPS_PROVIDER ||
+            it == LocationManager.NETWORK_PROVIDER
+        }
 
-            locationManager!!.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
-                LocationManager.NETWORK_PROVIDER
+        // Önce kayıtlı son konumu kontrol et
+        for (provider in providers) {
+            val lastLocation = try {
+                manager.getLastKnownLocation(provider)
+            } catch (e: SecurityException) {
+                null
+            }
 
-            fine -> LocationManager.GPS_PROVIDER
-
-            else -> {
-                weatherText?.text = "Konum servislerini açın"
+            if (lastLocation != null) {
+                getWeather(lastLocation.latitude, lastLocation.longitude)
                 return
             }
         }
 
+        // Son konum yoksa yeni konum iste
+        weatherText?.text = "Konum aranıyor..."
+
+        var locationFound = false
+
         locationListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                locationManager?.removeUpdates(this)
+                if (locationFound) return
+                locationFound = true
+
+                manager.removeUpdates(this)
                 getWeather(location.latitude, location.longitude)
             }
         }
 
-        weatherText?.text = "Konum alınıyor..."
+        for (provider in providers) {
+            manager.requestLocationUpdates(
+                provider,
+                0L,
+                0f,
+                locationListener!!,
+                Looper.getMainLooper()
+            )
+        }
 
-        locationManager?.requestSingleUpdate(
-            provider,
-            locationListener!!,
-            Looper.getMainLooper()
-        )
+        android.os.Handler(Looper.getMainLooper()).postDelayed({
+            if (!locationFound) {
+                manager.removeUpdates(locationListener!!)
+                weatherText?.text = "Konum bulunamadı. Tekrar deneyin."
+            }
+        }, 20000)
+
+        if (providers.isEmpty()) {
+            weatherText?.text = "Konum servislerini açın"
+        }
 
     } catch (e: Exception) {
         weatherText?.text = "Konum alınamadı"
