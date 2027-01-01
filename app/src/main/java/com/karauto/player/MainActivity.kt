@@ -51,41 +51,144 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun showHome() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(18))
-            setBackgroundColor(bg)
-        }
-        val grid = GridLayout(this).apply { columnCount = 2 }
-        val tiles = listOf<Triple<Int, String, (() -> Unit)?>>(
-            Triple(R.drawable.tile_karauto, "KarAuto", null),
-            Triple(R.drawable.tile_video, "YouTube", { openUrl("https://www.youtube.com") }),
-            Triple(R.drawable.tile_radio, "İnternet Radyosu", { showRadioDialog() }),
-            Triple(R.drawable.tile_tv, "Canlı TV / IPTV", { showIptvDialog() }),
-            Triple(R.drawable.tile_map, "Google Maps", { openMaps() }),
-            Triple(R.drawable.tile_history, "Son oynatılanlar ve favoriler", { showHistory() })
-        )
-        tiles.forEach { (image, label, action) ->
-            val tile = ImageView(this).apply {
-                setImageResource(image)
-                contentDescription = label
-                adjustViewBounds = true
-                if (action != null) setOnClickListener { action() }
-            }
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(6), dp(6), dp(6), dp(6))
-            }
-            grid.addView(tile, lp)
-        }
-        root.addView(grid)
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(root)
-        })
+    
+private fun showHome() {
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(20), dp(18), dp(18))
+        setBackgroundColor(bg)
     }
+
+    // Üst bölüm: KarAuto ve saat
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    val titleBox = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+    }
+
+    titleBox.addView(TextView(this).apply {
+        text = "KARAUTO"
+        textSize = 25f
+        setTextColor(Color.WHITE)
+        setTypeface(null, android.graphics.Typeface.BOLD)
+    })
+
+    titleBox.addView(TextView(this).apply {
+        text = "Yolculuğun kontrolü"
+        textSize = 12f
+        setTextColor(blue)
+    })
+
+    header.addView(titleBox)
+
+    header.addView(TextClock(this).apply {
+        format12Hour = "HH:mm"
+        format24Hour = "HH:mm"
+        textSize = 32f
+        setTextColor(Color.WHITE)
+        setTypeface(null, android.graphics.Typeface.BOLD)
+    })
+
+    root.addView(header)
+
+    // Hava durumu ve pil paneli
+    val info = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(15), dp(16), dp(15))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(panel)
+            cornerRadius = dp(18).toFloat()
+        }
+    }
+
+    info.addView(TextView(this).apply {
+        text = "☀  HAVA DURUMU\nKonum bilgisi bekleniyor"
+        textSize = 13f
+        setTextColor(Color.WHITE)
+        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+    })
+
+    val battery = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
+        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+
+    info.addView(TextView(this).apply {
+        text = "▰  %$battery"
+        textSize = 17f
+        setTextColor(blue)
+        setTypeface(null, android.graphics.Typeface.BOLD)
+    })
+
+    val infoParams = LinearLayout.LayoutParams(-1, -2)
+    infoParams.topMargin = dp(22)
+    root.addView(info, infoParams)
+
+    // Uygulama kutuları
+    val grid = GridLayout(this).apply {
+        columnCount = 2
+        useDefaultMargins = false
+    }
+
+    val tiles = listOf(
+        Triple(R.drawable.tile_video, "YouTube", { openUrl("https://www.youtube.com") }),
+        Triple(R.drawable.tile_radio, "İnternet Radyosu", { showRadioDialog() }),
+        Triple(R.drawable.tile_tv, "Canlı TV / IPTV", { showIptvDialog() }),
+        Triple(R.drawable.tile_map, "Google Maps", { openMaps() }),
+        Triple(R.drawable.tile_history, "Son oynatılanlar", { resumeLast() }),
+        Triple(R.drawable.tile_karauto, "Favoriler", { showFavorites() })
+    )
+
+    tiles.forEach { (image, label, action) ->
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(14), dp(10), dp(14))
+            minimumHeight = dp(145)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panel)
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(48, 68, 92))
+            }
+            setOnClickListener { action() }
+        }
+
+        card.addView(ImageView(this).apply {
+            setImageResource(image)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(82), dp(82))
+        })
+
+        card.addView(TextView(this).apply {
+            text = label
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+
+        val params = GridLayout.LayoutParams().apply {
+            width = 0
+            columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            setMargins(dp(6), dp(6), dp(6), dp(6))
+        }
+
+        grid.addView(card, params)
+    }
+
+    val gridParams = LinearLayout.LayoutParams(-1, -2)
+    gridParams.topMargin = dp(14)
+    root.addView(grid, gridParams)
+
+    setContentView(ScrollView(this).apply {
+        setBackgroundColor(bg)
+        addView(root)
+    })
+}
+
 
     private fun showHistory() {
         android.app.AlertDialog.Builder(this)
