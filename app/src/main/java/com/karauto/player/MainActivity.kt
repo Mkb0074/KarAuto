@@ -18,8 +18,18 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.content.res.Configuration
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import org.json.JSONObject
 
 class MainActivity : Activity() {
+    private var locationManager: LocationManager? = null
+    private var weatherText: TextView? = null
+    private var locationListener: LocationListener? = null
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val bg = Color.rgb(16, 24, 39)
@@ -30,6 +40,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
+        startWeatherLocation()
         val token = SessionToken(this, ComponentName(this, RadioPlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         controllerFuture = future
@@ -43,6 +54,76 @@ class MainActivity : Activity() {
             }
         }, Executor { runOnUiThread(it) })
     }
+        private fun startWeatherLocation() {
+    locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+
+    val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+    val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    if (!fine && !coarse) {
+        requestPermissions(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ),
+            1001
+        )
+        return
+    }
+
+    try {
+        val provider = when {
+            fine && locationManager!!.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
+                LocationManager.GPS_PROVIDER
+
+            locationManager!!.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
+                LocationManager.NETWORK_PROVIDER
+
+            fine -> LocationManager.GPS_PROVIDER
+
+            else -> {
+                weatherText?.text = "Konum servislerini açın"
+                return
+            }
+        }
+
+        locationListener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                locationManager?.removeUpdates(this)
+                getWeather(location.latitude, location.longitude)
+            }
+        }
+
+        weatherText?.text = "Konum alınıyor..."
+
+        locationManager?.requestSingleUpdate(
+            provider,
+            locationListener!!,
+            Looper.getMainLooper()
+        )
+
+    } catch (e: Exception) {
+        weatherText?.text = "Konum alınamadı"
+    }
+}
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == 1001) {
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+                startWeatherLocation()
+            } else {
+                weatherText?.text = "Konum izni verilmedi"
+            }
+        }
+    }
 
     override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
@@ -51,7 +132,49 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    
+ private fun getWeather(latitude: Double, longitude: Double) {
+    weatherText?.text = "Hava durumu yükleniyor..."
+
+    Thread {
+        try {
+            val address = "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current=temperature_2m,weather_code&timezone=auto"
+
+            val connection = URL(address).openConnection() as java.net.HttpURLConnection
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            connection.disconnect()
+
+            val current = JSONObject(response).getJSONObject("current")
+            val temperature = current.getDouble("temperature_2m").toInt()
+            val code = current.getInt("weather_code")
+
+            val condition = when (code) {
+                0 -> "Açık"
+                1, 2 -> "Az bulutlu"
+                3 -> "Bulutlu"
+                45, 48 -> "Sisli"
+                51, 53, 55, 56, 57 -> "Çiseleme"
+                61, 63, 65, 66, 67 -> "Yağmurlu"
+                71, 73, 75, 77 -> "Karlı"
+                80, 81, 82 -> "Sağanak yağış"
+                85, 86 -> "Kar yağışı"
+                95, 96, 99 -> "Fırtınalı"
+                else -> "Hava durumu"
+            }
+
+            runOnUiThread {
+                weatherText?.text = "☀  $condition\n$temperature°C"
+            }
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                weatherText?.text = "Hava durumu alınamadı"
+            }
+        }
+    }.start()
+}   
 private fun showHome() {
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -106,12 +229,14 @@ private fun showHome() {
         }
     }
 
-    info.addView(TextView(this).apply {
-        text = "☀  HAVA DURUMU\nKonum bilgisi bekleniyor"
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-    })
+    weatherText = TextView(this).apply {
+    text = "☀  HAVA DURUMU\nKonum bekleniyor..."
+    textSize = 13f
+    setTextColor(Color.WHITE)
+    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+}
+
+info.addView(weatherText)
 
     val battery = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
         .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
