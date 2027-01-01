@@ -32,6 +32,15 @@ class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
     private var weatherText: TextView? = null
     private var locationListener: LocationListener? = null
+    private var lastWeatherLocation: Location? = null
+    private val weatherHandler = android.os.Handler(Looper.getMainLooper())
+
+private val weatherRefresh = object : Runnable {
+    override fun run() {
+        startWeatherLocation()
+        weatherHandler.postDelayed(this, 30 * 60 * 1000L)
+    }
+}
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val bg = Color.rgb(16, 24, 39)
@@ -42,7 +51,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
-        startWeatherLocation()
+startWeatherLocation()
+weatherHandler.postDelayed(weatherRefresh, 30 * 60 * 1000L)
         val token = SessionToken(this, ComponentName(this, RadioPlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         controllerFuture = future
@@ -57,6 +67,8 @@ class MainActivity : Activity() {
         }, Executor { runOnUiThread(it) })
     }
         
+
+
 
 private fun startWeatherLocation() {
     locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -78,12 +90,14 @@ private fun startWeatherLocation() {
 
     try {
         val manager = locationManager!!
+
+        locationListener?.let { manager.removeUpdates(it) }
+
         val providers = manager.getProviders(true).filter {
             it == LocationManager.GPS_PROVIDER ||
             it == LocationManager.NETWORK_PROVIDER
         }
 
-        // Önce kayıtlı son konumu kontrol et
         for (provider in providers) {
             val lastLocation = try {
                 manager.getLastKnownLocation(provider)
@@ -92,46 +106,49 @@ private fun startWeatherLocation() {
             }
 
             if (lastLocation != null) {
-                getWeather(lastLocation.latitude, lastLocation.longitude)
-                return
+                if (lastWeatherLocation == null ||
+                    lastWeatherLocation!!.distanceTo(lastLocation) >= 1000f) {
+                    lastWeatherLocation = lastLocation
+                    getWeather(lastLocation.latitude, lastLocation.longitude)
+                }
             }
         }
 
-        // Son konum yoksa yeni konum iste
-        weatherText?.text = "Konum aranıyor..."
+        if (providers.isEmpty()) {
+            weatherText?.text = "Konum servislerini açın"
+            return
+        }
 
         var locationFound = false
 
         locationListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                if (locationFound) return
                 locationFound = true
 
-                manager.removeUpdates(this)
-                getWeather(location.latitude, location.longitude)
+                val previous = lastWeatherLocation
+
+                if (previous == null || previous.distanceTo(location) >= 1000f) {
+                    lastWeatherLocation = location
+                    getWeather(location.latitude, location.longitude)
+                }
             }
         }
 
         for (provider in providers) {
             manager.requestLocationUpdates(
                 provider,
-                0L,
-                0f,
+                5 * 60 * 1000L,
+                1000f,
                 locationListener!!,
                 Looper.getMainLooper()
             )
         }
 
         android.os.Handler(Looper.getMainLooper()).postDelayed({
-            if (!locationFound) {
-                manager.removeUpdates(locationListener!!)
+            if (!locationFound && lastWeatherLocation == null) {
                 weatherText?.text = "Konum bulunamadı. Tekrar deneyin."
             }
         }, 20000)
-
-        if (providers.isEmpty()) {
-            weatherText?.text = "Konum servislerini açın"
-        }
 
     } catch (e: Exception) {
         weatherText?.text = "Konum alınamadı"
@@ -155,9 +172,13 @@ private fun startWeatherLocation() {
     }
 
     override fun onDestroy() {
-        controllerFuture?.let { MediaController.releaseFuture(it) }
-        super.onDestroy()
+    weatherHandler.removeCallbacks(weatherRefresh)
+    locationListener?.let {
+        locationManager?.removeUpdates(it)
     }
+    controllerFuture?.let { MediaController.releaseFuture(it) }
+    super.onDestroy()
+}
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
