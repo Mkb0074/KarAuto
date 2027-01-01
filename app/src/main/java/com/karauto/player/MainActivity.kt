@@ -23,6 +23,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.Geocoder
+import java.util.Locale
 import android.os.Looper
 import org.json.JSONObject
 
@@ -176,6 +178,18 @@ private fun startWeatherLocation() {
             val current = JSONObject(response).getJSONObject("current")
             val temperature = current.getDouble("temperature_2m").toInt()
             val code = current.getInt("weather_code")
+            val place = try {
+    val addresses = Geocoder(
+        this@MainActivity,
+        Locale("tr", "TR")
+    ).getFromLocation(latitude, longitude, 1)
+
+    addresses?.firstOrNull()?.let {
+        it.subLocality ?: it.locality ?: it.subAdminArea ?: it.adminArea
+    } ?: "Konum bilinmiyor"
+} catch (e: Exception) {
+    "Konum bilinmiyor"
+}
 
             val condition = when (code) {
                 0 -> "Açık"
