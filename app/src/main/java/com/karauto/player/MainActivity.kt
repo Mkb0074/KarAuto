@@ -206,7 +206,7 @@ private fun startWeatherLocation() {
             }
 
             runOnUiThread {
-                weatherText?.text = "☀  $condition\n$temperature°C"
+                weatherText?.text = "📍 $place\n$condition\n$temperature°C"
             }
 
         } catch (e: Exception) {
