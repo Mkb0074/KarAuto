@@ -29,6 +29,12 @@ import android.location.Geocoder
 import java.util.Locale
 import android.os.Looper
 import org.json.JSONObject
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ScrollView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
 
 class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
@@ -196,10 +202,59 @@ override fun onBackPressed() {
 }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun showYouTube() {
-        requestedOrientation =
-    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     requestedOrientation =
         android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        setBackgroundColor(Color.rgb(16, 24, 39))
+    }
+
+    val header = TextView(this).apply {
+        text = "▶ KarAuto YouTube"
+        textSize = 24f
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    root.addView(header)
+
+    val searchRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    val searchInput = EditText(this).apply {
+        hint = "YouTube'da video ara..."
+        setSingleLine(true)
+        textSize = 16f
+        setTextColor(Color.WHITE)
+        setHintTextColor(Color.LTGRAY)
+        imeOptions = EditorInfo.IME_ACTION_SEARCH
+        setBackgroundColor(Color.rgb(38, 52, 73))
+    }
+
+    val searchButton = Button(this).apply {
+        text = "ARA"
+        setOnClickListener {
+            val query = searchInput.text.toString().trim()
+            if (query.isNotEmpty()) {
+                youtubeWebView?.loadUrl(
+                    "https://m.youtube.com/results?search_query=" +
+                        android.net.Uri.encode(query)
+                )
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .hideSoftInputFromWindow(searchInput.windowToken, 0)
+            }
+        }
+    }
+
+    searchRow.addView(
+        searchInput,
+        LinearLayout.LayoutParams(0, dp(52), 1f)
+    )
+    searchRow.addView(searchButton)
+    root.addView(searchRow)
 
     val webView = WebView(this).apply {
         settings.javaScriptEnabled = true
@@ -208,8 +263,19 @@ override fun onBackPressed() {
         webViewClient = WebViewClient()
         loadUrl("https://m.youtube.com")
     }
-youtubeWebView = webView
-    setContentView(webView)
+
+    youtubeWebView = webView
+
+    root.addView(
+        webView,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+    )
+
+    setContentView(root)
 }
 
  private fun getWeather(latitude: Double, longitude: Double) {
