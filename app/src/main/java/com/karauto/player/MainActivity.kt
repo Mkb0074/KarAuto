@@ -3,6 +3,8 @@ package com.karauto.player
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import java.net.URL
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.content.ComponentName
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -181,6 +183,20 @@ private fun startWeatherLocation() {
 }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun showYouTube() {
+    requestedOrientation =
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
+    val webView = WebView(this).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = true
+        webViewClient = WebViewClient()
+        loadUrl("https://m.youtube.com")
+    }
+
+    setContentView(webView)
+}
 
  private fun getWeather(latitude: Double, longitude: Double) {
     weatherText?.text = "Hava durumu yükleniyor..."
