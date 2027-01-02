@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private var weatherText: TextView? = null
     private var locationListener: LocationListener? = null
     private var lastWeatherLocation: Location? = null
+    private var youtubeWebView: WebView? = null
     private val weatherHandler = android.os.Handler(Looper.getMainLooper())
 
 private val weatherRefresh = object : Runnable {
@@ -181,7 +182,18 @@ private fun startWeatherLocation() {
     controllerFuture?.let { MediaController.releaseFuture(it) }
     super.onDestroy()
 }
-
+override fun onBackPressed() {
+    if (youtubeWebView?.canGoBack() == true) {
+        youtubeWebView?.goBack()
+    } else if (youtubeWebView != null) {
+        youtubeWebView?.stopLoading()
+        youtubeWebView?.destroy()
+        youtubeWebView = null
+        showHome()
+    } else {
+        super.onBackPressed()
+    }
+}
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun showYouTube() {
     requestedOrientation =
@@ -194,7 +206,7 @@ private fun startWeatherLocation() {
         webViewClient = WebViewClient()
         loadUrl("https://m.youtube.com")
     }
-
+youtubeWebView = webView
     setContentView(webView)
 }
 
