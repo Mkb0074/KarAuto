@@ -421,6 +421,8 @@ override fun onBackPressed() {
     }.start()
 }   
 private fun showHome() {
+    requestedOrientation =
+    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(20), dp(18), dp(18))
