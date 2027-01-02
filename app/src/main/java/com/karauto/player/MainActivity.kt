@@ -40,7 +40,7 @@ import android.content.Context
 class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
     private var weatherText: TextView? = null
-    private var batteryText: TextView? = null
+    private var batteryText: BatteryIndicatorView? = null
     private val batteryReceiver = object : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         val level = intent?.getIntExtra(
@@ -55,15 +55,68 @@ class MainActivity : Activity() {
             status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
             status == android.os.BatteryManager.BATTERY_STATUS_FULL
 
-        batteryText?.apply {
-            text = if (charging) {
-                "⚡ Şarj oluyor\n%$level"
-            } else {
-                "▰ Pil kullanılıyor\n%$level"
-            }
+        batteryText?.setBattery(level, charging)
+    }
+}
+    inner class BatteryIndicatorView(context: Context) : View(context) {
 
-            setTextColor(if (charging) Color.GREEN else blue)
-        }
+    private var level = 100
+    private var charging = false
+
+    private val paint = android.graphics.Paint(
+        android.graphics.Paint.ANTI_ALIAS_FLAG
+    )
+
+    fun setBattery(value: Int, isCharging: Boolean) {
+        level = value.coerceIn(0, 100)
+        charging = isCharging
+        invalidate()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+
+        val color = if (charging) Color.GREEN else blue
+
+        paint.color = color
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = dp(2).toFloat()
+
+        val top = dp(17).toFloat()
+        val width = dp(42).toFloat()
+        val height = dp(23).toFloat()
+
+        canvas.drawRoundRect(
+            0f, top, width, top + height,
+            dp(4).toFloat(), dp(4).toFloat(), paint
+        )
+
+        paint.style = android.graphics.Paint.Style.FILL
+
+        canvas.drawRoundRect(
+            width, top + dp(7).toFloat(),
+            width + dp(5), top + dp(16).toFloat(),
+            dp(2).toFloat(), dp(2).toFloat(), paint
+        )
+
+        canvas.drawRoundRect(
+            dp(3).toFloat(),
+            top + dp(3).toFloat(),
+            dp(3 + 36 * level / 100).toFloat(),
+            top + height - dp(3).toFloat(),
+            dp(2).toFloat(), dp(2).toFloat(), paint
+        )
+
+        paint.textSize = dp(14).toFloat()
+        paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+
+        canvas.drawText(
+            if (charging) "⚡ %$level"
+else "%$level",
+            dp(56).toFloat(),
+            dp(34).toFloat(),
+            paint
+        )
     }
 }
     private var locationListener: LocationListener? = null
@@ -549,12 +602,8 @@ val charging = batteryStatus?.getIntExtra(
         android.os.BatteryManager.EXTRA_STATUS, -1
     ) == android.os.BatteryManager.BATTERY_STATUS_FULL
 
-batteryText = TextView(this).apply {
-    text = if (charging) "⚡ Şarj oluyor\n%$battery"
-           else "▰ Pil kullanılıyor\n%$battery"
-    textSize = 14f
-    setTextColor(if (charging) Color.GREEN else blue)
-    setTypeface(null, android.graphics.Typeface.BOLD)
+batteryText = BatteryIndicatorView(this).apply {
+    layoutParams = LinearLayout.LayoutParams(dp(110), dp(58))
 }
 info.addView(batteryText!!)
 
