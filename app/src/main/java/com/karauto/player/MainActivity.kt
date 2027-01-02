@@ -196,6 +196,8 @@ override fun onBackPressed() {
 }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun showYouTube() {
+        requestedOrientation =
+    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     requestedOrientation =
         android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
