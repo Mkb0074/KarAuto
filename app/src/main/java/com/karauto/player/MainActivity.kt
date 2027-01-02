@@ -40,6 +40,32 @@ import android.content.Context
 class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
     private var weatherText: TextView? = null
+    private var batteryText: TextView? = null
+    private val batteryReceiver = object : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+        val level = intent?.getIntExtra(
+            android.os.BatteryManager.EXTRA_LEVEL, 0
+        ) ?: 0
+
+        val status = intent?.getIntExtra(
+            android.os.BatteryManager.EXTRA_STATUS, -1
+        )
+
+        val charging =
+            status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+
+        batteryText?.apply {
+            text = if (charging) {
+                "⚡ Şarj oluyor\n%$level"
+            } else {
+                "▰ Pil kullanılıyor\n%$level"
+            }
+
+            setTextColor(if (charging) Color.GREEN else blue)
+        }
+    }
+}
     private var locationListener: LocationListener? = null
     private var lastWeatherLocation: Location? = null
     private var youtubeWebView: WebView? = null
@@ -184,6 +210,28 @@ private fun startWeatherLocation() {
         }
     }
 
+    override fun onResume() {
+    super.onResume()
+
+    val filter = android.content.IntentFilter(
+        Intent.ACTION_BATTERY_CHANGED
+    )
+
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        registerReceiver(
+            batteryReceiver,
+            filter,
+            Context.RECEIVER_EXPORTED
+        )
+    } else {
+        registerReceiver(batteryReceiver, filter)
+    }
+}
+
+override fun onPause() {
+    unregisterReceiver(batteryReceiver)
+    super.onPause()
+}
     override fun onDestroy() {
     weatherHandler.removeCallbacks(weatherRefresh)
     locationListener?.let {
@@ -485,15 +533,30 @@ private fun showHome() {
 
 info.addView(weatherText)
 
-    val battery = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
-        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    val batteryStatus = registerReceiver(
+    null,
+    android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+)
 
-    info.addView(TextView(this).apply {
-        text = "▰  %$battery"
-        textSize = 17f
-        setTextColor(blue)
-        setTypeface(null, android.graphics.Typeface.BOLD)
-    })
+val battery = batteryStatus?.getIntExtra(
+    android.os.BatteryManager.EXTRA_LEVEL, 0
+) ?: 0
+
+val charging = batteryStatus?.getIntExtra(
+    android.os.BatteryManager.EXTRA_STATUS, -1
+) == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+    batteryStatus?.getIntExtra(
+        android.os.BatteryManager.EXTRA_STATUS, -1
+    ) == android.os.BatteryManager.BATTERY_STATUS_FULL
+
+batteryText = TextView(this).apply {
+    text = if (charging) "⚡ Şarj oluyor\n%$battery"
+           else "▰ Pil kullanılıyor\n%$battery"
+    textSize = 14f
+    setTextColor(if (charging) Color.GREEN else blue)
+    setTypeface(null, android.graphics.Typeface.BOLD)
+}
+info.addView(batteryText!!)
 
     val infoParams = LinearLayout.LayoutParams(-1, -2)
     infoParams.topMargin = dp(22)
