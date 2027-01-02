@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import java.net.URL
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import android.content.ComponentName
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -42,6 +43,9 @@ class MainActivity : Activity() {
     private var locationListener: LocationListener? = null
     private var lastWeatherLocation: Location? = null
     private var youtubeWebView: WebView? = null
+    private var youtubeRoot: View? = null
+    private var youtubeCustomView: View? = null
+    private var youtubeCustomViewCallback: WebChromeClient.CustomViewCallback? = null
     private val weatherHandler = android.os.Handler(Looper.getMainLooper())
 
 private val weatherRefresh = object : Runnable {
@@ -189,14 +193,31 @@ private fun startWeatherLocation() {
     super.onDestroy()
 }
 override fun onBackPressed() {
+    if (youtubeCustomView != null) {
+    val decor = window.decorView as android.view.ViewGroup
+
+    youtubeCustomView?.let {
+        decor.removeView(it)
+    }
+
+    youtubeCustomView = null
+    youtubeCustomViewCallback?.onCustomViewHidden()
+    youtubeCustomViewCallback = null
+
+    youtubeRoot?.visibility = View.VISIBLE
+    window.decorView.systemUiVisibility = 0
+    return
+}
     if (youtubeWebView?.canGoBack() == true) {
         youtubeWebView?.goBack()
-    } else if (youtubeWebView != null) {
-        youtubeWebView?.stopLoading()
-        youtubeWebView?.destroy()
-        youtubeWebView = null
-        showHome()
+    } else if (youtubeWebView != null) 
     } else {
+    youtubeWebView?.stopLoading()
+youtubeWebView?.webChromeClient = null
+youtubeWebView?.destroy()
+youtubeWebView = null
+youtubeRoot = null
+showHome()
         super.onBackPressed()
     }
 }
@@ -257,12 +278,61 @@ override fun onBackPressed() {
     root.addView(searchRow)
 
     val webView = WebView(this).apply {
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = true
-        webViewClient = WebViewClient()
-        loadUrl("https://m.youtube.com")
+    settings.javaScriptEnabled = true
+    settings.domStorageEnabled = true
+    settings.mediaPlaybackRequiresUserGesture = true
+
+    webViewClient = WebViewClient()
+
+    webChromeClient = object : WebChromeClient() {
+
+        override fun onShowCustomView(
+            view: View,
+            callback: CustomViewCallback
+        ) {
+            if (youtubeCustomView != null) {
+                callback.onCustomViewHidden()
+                return
+            }
+
+            youtubeCustomView = view
+            youtubeCustomViewCallback = callback
+            root.visibility = View.GONE
+
+            val decor = window.decorView as android.view.ViewGroup
+
+            decor.addView(
+                view,
+                android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+
+            window.decorView.systemUiVisibility =
+                (View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        }
+
+        override fun onHideCustomView() {
+            val decor = window.decorView as android.view.ViewGroup
+
+            youtubeCustomView?.let {
+                decor.removeView(it)
+            }
+
+            youtubeCustomView = null
+            youtubeCustomViewCallback?.onCustomViewHidden()
+            youtubeCustomViewCallback = null
+
+            root.visibility = View.VISIBLE
+            window.decorView.systemUiVisibility = 0
+        }
     }
+
+    loadUrl("https://m.youtube.com")
+}
 
     youtubeWebView = webView
 
@@ -275,6 +345,7 @@ override fun onBackPressed() {
         )
     )
 
+    youtubeRoot = root
     setContentView(root)
 }
 
