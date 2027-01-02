@@ -349,7 +349,7 @@ info.addView(weatherText)
     }
 
     val tiles = listOf(
-        Triple(R.drawable.tile_video, "YouTube", { openUrl("https://www.youtube.com") }),
+        Triple(R.drawable.tile_video, "YouTube", { showYouTube() }),
         Triple(R.drawable.tile_radio, "İnternet Radyosu", { showRadioDialog() }),
         Triple(R.drawable.tile_tv, "Canlı TV / IPTV", { showIptvDialog() }),
         Triple(R.drawable.tile_map, "Google Maps", { openMaps() }),
