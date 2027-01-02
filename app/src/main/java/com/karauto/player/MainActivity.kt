@@ -193,31 +193,35 @@ private fun startWeatherLocation() {
     super.onDestroy()
 }
 override fun onBackPressed() {
-    if (youtubeCustomView != null) {
-    val decor = window.decorView as android.view.ViewGroup
 
-    youtubeCustomView?.let {
-        decor.removeView(it)
+    if (youtubeCustomView != null) {
+        val decor = window.decorView as android.view.ViewGroup
+
+        youtubeCustomView?.let {
+            decor.removeView(it)
+        }
+
+        youtubeCustomView = null
+        youtubeCustomViewCallback?.onCustomViewHidden()
+        youtubeCustomViewCallback = null
+
+        youtubeRoot?.visibility = View.VISIBLE
+        window.decorView.systemUiVisibility = 0
+        return
     }
 
-    youtubeCustomView = null
-    youtubeCustomViewCallback?.onCustomViewHidden()
-    youtubeCustomViewCallback = null
-
-    youtubeRoot?.visibility = View.VISIBLE
-    window.decorView.systemUiVisibility = 0
-    return
-}
     if (youtubeWebView?.canGoBack() == true) {
         youtubeWebView?.goBack()
-    } else if (youtubeWebView != null) 
+
+    } else if (youtubeWebView != null) {
+        youtubeWebView?.stopLoading()
+        youtubeWebView?.webChromeClient = null
+        youtubeWebView?.destroy()
+        youtubeWebView = null
+        youtubeRoot = null
+        showHome()
+
     } else {
-    youtubeWebView?.stopLoading()
-youtubeWebView?.webChromeClient = null
-youtubeWebView?.destroy()
-youtubeWebView = null
-youtubeRoot = null
-showHome()
         super.onBackPressed()
     }
 }
